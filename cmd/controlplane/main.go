@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"log"
 	"net/http"
 	"os"
@@ -14,7 +13,7 @@ import (
 	"coldharbour/internal/seal"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func main() {
@@ -26,33 +25,26 @@ func main() {
 		log.Fatalf("controlplane: %v", err)
 	}
 	ctx := context.Background()
-	sqldb, err := sql.Open("pgx", dsn)
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		log.Fatalf("controlplane: postgres: %v", err)
 	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("controlplane: postgres: %v", err)
+	}
+	sqldb := stdlib.OpenDBFromPool(pool)
+	defer sqldb.Close()
 	if err := migrate.Up(sqldb); err != nil {
 		log.Fatalf("controlplane: migrate: %v", err)
-	}
-	_ = sqldb.Close()
-	db, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		log.Fatalf("controlplane: postgres: %v", err)
-	}
-	defer db.Close()
-	if err := db.Ping(ctx); err != nil {
-		log.Fatalf("controlplane: postgres: %v", err)
 	}
 	rdb := queue.NewRedisClient(queue.RedisAddr())
 	defer rdb.Close()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		log.Fatalf("controlplane: redis: %v", err)
 	}
-	keys, err := seal.OpenPostgresKeyStore(dsn)
-	if err != nil {
-		log.Fatalf("controlplane: keys: %v", err)
-	}
-	defer keys.Close()
-	srv := api.New(db, rdb, keys, queue.OpenJobs(queue.RedisAddr()), []string{"redact", "mask"})
+	keys := seal.KeyStoreDB(sqldb)
+	srv := api.New(pool, rdb, keys, queue.UseRedis(rdb), []string{"redact", "mask"})
 	srv.SetWSOrigins(api.ParseWSOrigins(os.Getenv("WS_ORIGIN_PATTERNS")))
 	if err := srv.StartEvents(ctx); err != nil {
 		log.Fatalf("controlplane: events: %v", err)

@@ -64,6 +64,10 @@ func NewMemoryJournal() *MemoryJournal {
 	}
 }
 
+func JournalDB(db *sql.DB) *pgJournal {
+	return &pgJournal{db: db}
+}
+
 func OpenJournal(dsn string) (*pgJournal, error) {
 	if dsn == "" {
 		return nil, errMissingDSN

@@ -68,6 +68,10 @@ type pgReceiptStore struct {
 	db *sql.DB
 }
 
+func ReceiptStoreDB(db *sql.DB) *pgReceiptStore {
+	return &pgReceiptStore{db: db}
+}
+
 // OpenPostgresReceiptStore opens a ReceiptStore on the journal DSN.
 func OpenPostgresReceiptStore(dsn string) (*pgReceiptStore, error) {
 	if dsn == "" {

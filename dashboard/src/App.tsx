@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { demoDetails, demoJobs, demoNodes, type JobDetail, type JobRow, type SentinelNode } from './demo'
+
+type JobRow = {
+  jobId: string
+  status: string
+  acceptedAt: string
+  inputSample?: string
+}
+
+type JobDetail = {
+  jobId: string
+  status: string
+  originalInput?: string
+  result?: unknown
+  signature?: string
+  signingKeyId?: string
+  tenantId?: string
+}
 
 type LiveEvent = {
   tenantId: string
@@ -8,7 +24,17 @@ type LiveEvent = {
   timestamp?: string
 }
 
-type View = 'jobs' | 'sentinel' | 'architecture'
+type SentinelNode = {
+  nodeId: string
+  lastSeen: string
+  policyVersion: number
+  counts: Record<string, number>
+  held: number
+  dropped: number
+  failOpen: number
+}
+
+type View = 'jobs' | 'sentinel'
 
 function sessionHeaders(csrfToken: string | null, method: string, extra?: HeadersInit): Headers {
   const headers = new Headers(extra)
@@ -34,7 +60,6 @@ async function api(
 
 export default function App() {
   const [view, setView] = useState<View>('jobs')
-  const [isDemo, setIsDemo] = useState(false)
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
   const [jobType, setJobType] = useState('redact')
   const [input, setInput] = useState('Contact jane.doe@example.com or (555) 123-4567 for urgent security clearance.')
@@ -53,7 +78,6 @@ export default function App() {
         const body = (await res.json()) as { csrfToken?: string }
         if (body.csrfToken) {
           setCsrfToken(body.csrfToken)
-          setIsDemo(false)
         }
       } catch {
         // Backend not reachable
@@ -62,7 +86,6 @@ export default function App() {
   }, [])
 
   const loadJobs = useCallback(async () => {
-    if (isDemo) return
     if (!csrfToken) return
     try {
       const res = await api('/v1/jobs', csrfToken)
@@ -74,13 +97,9 @@ export default function App() {
     } catch {
       setNotice('Could not load jobs from live backend')
     }
-  }, [csrfToken, isDemo])
+  }, [csrfToken])
 
   const loadNodes = useCallback(async () => {
-    if (isDemo) {
-      setNodes(demoNodes)
-      return
-    }
     if (!csrfToken) return
     try {
       const res = await api('/v1/sentinel/nodes', csrfToken)
@@ -92,10 +111,10 @@ export default function App() {
     } catch {
       setNotice('Could not reach Sentinel node telemetry')
     }
-  }, [csrfToken, isDemo])
+  }, [csrfToken])
 
   useEffect(() => {
-    if (isDemo || !csrfToken) return
+    if (!csrfToken) return
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     try {
       const ws = new WebSocket(`${proto}://${location.host}/v1/ws/events`)
@@ -108,21 +127,7 @@ export default function App() {
     } catch {
       // WS fallback
     }
-  }, [csrfToken, isDemo, loadJobs])
-
-  function startDemoMode() {
-    setIsDemo(true)
-    setCsrfToken('demo-csrf-token-active')
-    setJobs(demoJobs)
-    setNodes(demoNodes)
-    setSelected(demoDetails['ch-job-8f2a1b94'])
-    setEvents([
-      { tenantId: 'tenant-demo', jobId: 'ch-job-8f2a1b94', status: 'COMPLETED', timestamp: '12m ago' },
-      { tenantId: 'tenant-demo', jobId: 'ch-job-4c91e088', status: 'COMPLETED', timestamp: '45m ago' },
-      { tenantId: 'tenant-demo', jobId: 'ch-job-11b93f05', status: 'QUEUED', timestamp: '20s ago' },
-    ])
-    setNotice('')
-  }
+  }, [csrfToken, loadJobs])
 
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -143,7 +148,6 @@ export default function App() {
         return
       }
       setCsrfToken(body.csrfToken)
-      setIsDemo(false)
       await loadJobs()
     } catch {
       setNotice('Backend connection failed. Start Docker Desktop and run: docker compose up -d')
@@ -152,7 +156,7 @@ export default function App() {
 
   async function logout() {
     setNotice('')
-    if (csrfToken && !isDemo) {
+    if (csrfToken) {
       try {
         await api('/v1/session/logout', csrfToken, { method: 'POST' })
       } catch {
@@ -160,7 +164,6 @@ export default function App() {
       }
     }
     setCsrfToken(null)
-    setIsDemo(false)
     setJobs([])
     setSelected(null)
     setEvents([])
@@ -172,58 +175,6 @@ export default function App() {
     e.preventDefault()
     if (!csrfToken) return
     setNotice('')
-
-    if (isDemo) {
-      const newId = `ch-job-${Math.random().toString(16).substring(2, 10)}`
-      const newJob: JobRow = {
-        jobId: newId,
-        status: 'QUEUED',
-        acceptedAt: new Date().toISOString(),
-        inputSample: input,
-      }
-      setJobs((prev) => [newJob, ...prev])
-      setEvents((prev) => [{ tenantId: 'tenant-demo', jobId: newId, status: 'QUEUED', timestamp: 'Just now' }, ...prev])
-
-      const queuedDetail: JobDetail = {
-        jobId: newId,
-        status: 'QUEUED',
-        originalInput: input,
-      }
-      setSelected(queuedDetail)
-      setNotice(`Job ${newId} accepted. Sealed with AES-256 and pushed to Redis Stream.`)
-
-      setTimeout(() => {
-        setJobs((prev) => prev.map((j) => (j.jobId === newId ? { ...j, status: 'RUNNING' } : j)))
-        setEvents((prev) => [{ tenantId: 'tenant-demo', jobId: newId, status: 'RUNNING', timestamp: 'Just now' }, ...prev])
-        setSelected((curr) => (curr?.jobId === newId ? { ...curr, status: 'RUNNING' } : curr))
-      }, 700)
-
-      setTimeout(() => {
-        let redacted = input
-        redacted = redacted.replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[EMAIL_REDACTED]')
-        redacted = redacted.replace(/\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g, '[PHONE_REDACTED]')
-        redacted = redacted.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN_REDACTED]')
-
-        const completedDetail: JobDetail = {
-          jobId: newId,
-          status: 'COMPLETED',
-          originalInput: input,
-          result: {
-            redactedText: redacted,
-            counts: { emailsRedacted: 1, phonesRedacted: 1, ssnRedacted: 0 },
-            policyVersion: 2,
-          },
-          signature: `${Math.random().toString(36).substring(2, 15)}...${Math.random().toString(36).substring(2, 8)}= (Ed25519)`,
-          signingKeyId: 'ed25519-key-prod-01',
-          tenantId: 'tenant-demo-corp',
-        }
-        setJobs((prev) => prev.map((j) => (j.jobId === newId ? { ...j, status: 'COMPLETED' } : j)))
-        setEvents((prev) => [{ tenantId: 'tenant-demo', jobId: newId, status: 'COMPLETED', timestamp: 'Just now' }, ...prev])
-        setSelected((curr) => (curr?.jobId === newId ? completedDetail : curr))
-        setNotice(`Job ${newId} completed. Working copy purged, Ed25519 receipt sealed in ledger.`)
-      }, 1600)
-      return
-    }
 
     try {
       const res = await api('/v1/jobs', csrfToken, {
@@ -244,24 +195,6 @@ export default function App() {
   }
 
   async function openJob(jobId: string) {
-    if (isDemo) {
-      if (demoDetails[jobId]) {
-        setSelected(demoDetails[jobId])
-      } else {
-        const found = jobs.find((j) => j.jobId === jobId)
-        setSelected({
-          jobId,
-          status: found?.status ?? 'COMPLETED',
-          originalInput: found?.inputSample ?? 'Sample input text',
-          result: { redactedText: 'Redacted output content' },
-          signature: 'Ed25519-demo-signature',
-          signingKeyId: 'ed25519-key-prod-01',
-        })
-      }
-      setLink('')
-      return
-    }
-
     if (!csrfToken) return
     try {
       const res = await api(`/v1/jobs/${jobId}`, csrfToken)
@@ -277,13 +210,7 @@ export default function App() {
   }
 
   async function makeLink() {
-    if (!selected) return
-    if (isDemo) {
-      const token = Math.random().toString(36).substring(2, 12)
-      setLink(`${location.origin}/d/demo-${token}`)
-      return
-    }
-    if (!csrfToken) return
+    if (!selected || !csrfToken) return
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString()
     const res = await api(`/v1/jobs/${selected.jobId}/delivery-links`, csrfToken, {
       method: 'POST',
@@ -299,22 +226,6 @@ export default function App() {
   }
 
   function downloadReport() {
-    if (isDemo) {
-      const now = new Date().toISOString()
-      const csv = [
-        'dispatch_time,completion_time,final_state,checksum,signature_status,purge_timestamp,source',
-        `${now},${now},COMPLETED,sha256-8f2a1b94,present,${now},client_api`,
-        `${now},${now},COMPLETED,sha256-4c91e088,present,${now},client_api`,
-        `${now},${now},COMPLETED,sha256-99a32c71,present,${now},sentinel_handoff`,
-      ].join('\n')
-      const blob = new Blob([csv], { type: 'text/csv' })
-      const a = document.createElement('a')
-      a.href = URL.createObjectURL(blob)
-      a.download = 'compliance_demo.csv'
-      a.click()
-      return
-    }
-
     if (!csrfToken) return
     const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     const to = new Date(Date.now() + 60 * 60 * 1000).toISOString()
@@ -405,16 +316,6 @@ export default function App() {
           </div>
         )}
 
-        <div className="demo-banner">
-          <strong>Interactive Demo Showcase</strong>
-          <span>Explore full redaction workflows, live telemetry, and cryptographic verification without running Docker or databases.</span>
-          <button type="button" className="btn" onClick={startDemoMode} style={{ width: '100%', marginTop: '0.25rem' }}>
-            Launch Interactive Demo Mode
-          </button>
-        </div>
-
-        <div style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)' }}>— OR CONNECT TO LIVE STACK —</div>
-
         <form onSubmit={(e) => void login(e)} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <label>
             Tenant Admin API Key
@@ -440,10 +341,6 @@ export default function App() {
         </div>
 
         <div className="header-actions">
-          <span className={`mode-pill ${isDemo ? 'demo' : 'live'}`}>
-            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: isDemo ? '#818cf8' : '#10b981' }} />
-            {isDemo ? 'Interactive Demo Mode' : 'Connected to Live Cluster'}
-          </span>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void logout()}>
             Log out
           </button>
@@ -463,9 +360,6 @@ export default function App() {
           }}
         >
           Sentinel Log Masking
-        </button>
-        <button type="button" className={`nav-btn ${view === 'architecture' ? 'active' : ''}`} onClick={() => setView('architecture')}>
-          System Architecture
         </button>
       </nav>
 
@@ -745,37 +639,6 @@ export default function App() {
             </div>
           </div>
         </>
-      )}
-
-      {view === 'architecture' && (
-        <div className="card">
-          <div className="card-title">
-            <span>System Architecture: Cold Harbour & Sentinel</span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem', marginTop: '0.5rem' }}>
-            <div style={{ background: 'var(--bg-primary)', padding: '1rem', borderRadius: '0.5rem', border: '1px solid var(--border)' }}>
-              <h3 style={{ fontSize: '0.9rem', color: 'var(--accent)', marginBottom: '0.5rem' }}>1. Ingestion & Zero-Knowledge Queue</h3>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                The HTTP Control Plane never stores plaintext on disk. Every incoming payload is encrypted with a unique per-job AES-256-GCM data key wrapped by HashiCorp Vault Transit. Sealed payloads are dispatched to Redis Streams.
-              </p>
-            </div>
-
-            <div style={{ background: 'var(--bg-primary)', padding: '1rem', borderRadius: '0.5rem', border: '1px solid var(--border)' }}>
-              <h3 style={{ fontSize: '0.9rem', color: 'var(--accent)', marginBottom: '0.5rem' }}>2. Worker Redaction & Verifiable Purge</h3>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                Workers claim stream jobs, unwrap keys via Vault, execute pattern detectors, and produce Ed25519-signed scrubbed outputs. The raw payload is deleted, the data key is zeroed out, and a purge receipt is signed into the hash-chained ledger.
-              </p>
-            </div>
-
-            <div style={{ background: 'var(--bg-primary)', padding: '1rem', borderRadius: '0.5rem', border: '1px solid var(--border)' }}>
-              <h3 style={{ fontSize: '0.9rem', color: 'var(--accent)', marginBottom: '0.5rem' }}>3. Sentinel Edge Agent (Mask0)</h3>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.6 }}>
-                Streaming logs cannot tolerate batch network hops. Sentinel runs locally on application servers, scanning stdout or log files in memory at 12.2 MB/s with 0.19 ms p99 latency. Over-limit lines are offloaded to Cold Harbour as async jobs.
-              </p>
-            </div>
-          </div>
-        </div>
       )}
     </div>
   )

@@ -48,11 +48,6 @@ func TestFailJobThreeAttemptsThenBury(t *testing.T) {
 	if _, err := store.Load(ctx, job.ID); !errors.Is(err, journal.ErrUnknownStoredJob) {
 		t.Fatalf("Load after attempt 1 err = %v, want ErrUnknownStoredJob", err)
 	}
-	if exists, err := stream.rdb.Exists(ctx, memKey(job.ID)).Result(); err != nil {
-		t.Fatal(err)
-	} else if exists != 1 {
-		t.Fatalf("mem after attempt 1 exists=%d, want 1", exists)
-	}
 
 	if err := consumeOne(t, stream, store, keys, receipts, priv, nil, failThese(job.ID)); err != nil {
 		t.Fatal(err)
@@ -63,11 +58,6 @@ func TestFailJobThreeAttemptsThenBury(t *testing.T) {
 	assertMainLen(t, stream, 1)
 	if _, err := store.Load(ctx, job.ID); !errors.Is(err, journal.ErrUnknownStoredJob) {
 		t.Fatalf("Load after attempt 2 err = %v, want ErrUnknownStoredJob", err)
-	}
-	if exists, err := stream.rdb.Exists(ctx, memKey(job.ID)).Result(); err != nil {
-		t.Fatal(err)
-	} else if exists != 1 {
-		t.Fatalf("mem after attempt 2 exists=%d, want 1", exists)
 	}
 
 	if err := consumeOne(t, stream, store, keys, receipts, priv, nil, failThese(job.ID)); err != nil {
@@ -89,10 +79,10 @@ func TestFailJobThreeAttemptsThenBury(t *testing.T) {
 	if row.Checksum != wantChecksum {
 		t.Fatalf("Checksum = %s, want %s", row.Checksum, wantChecksum)
 	}
-	if exists, err := stream.rdb.Exists(ctx, memKey(job.ID)).Result(); err != nil {
+	if exists, err := stream.rdb.Exists(ctx, runningKey(job.ID)).Result(); err != nil {
 		t.Fatal(err)
 	} else if exists != 0 {
-		t.Fatalf("mem after bury exists=%d, want 0", exists)
+		t.Fatalf("running mark after bury exists=%d, want 0", exists)
 	}
 	if _, ok, err := receipts.Get(ctx, journal.DurableIDFor(job.ID)); err != nil {
 		t.Fatal(err)
@@ -350,7 +340,6 @@ func consumeOne(t *testing.T, stream *jobStream, store journal.Journal, keys sea
 		emit = func(journal.JobResult) {}
 	}
 	ctx := context.Background()
-	hash := &memHash{rdb: stream.rdb, keys: keys}
 	purge := &purger{rdb: stream.rdb, keys: keys, receipts: receipts, priv: priv}
 	streams, err := stream.rdb.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group:    workerGroup,
@@ -365,7 +354,7 @@ func consumeOne(t *testing.T, stream *jobStream, store journal.Journal, keys sea
 	if len(streams) == 0 || len(streams[0].Messages) == 0 {
 		return errors.New("no message")
 	}
-	return dispatch(ctx, stream, hash, purge, testRegistry(), streams[0].Messages[0], store, emit, hooks)
+	return dispatch(ctx, stream, purge, testRegistry(), streams[0].Messages[0], store, emit, hooks)
 }
 
 func runGroupUntil(t *testing.T, stream *jobStream, store journal.Journal, keys seal.KeyStore, emit func(journal.JobResult), pred func() bool, hooks Hooks) {

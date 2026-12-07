@@ -22,7 +22,7 @@ func TestPolicyChangesNextJob(t *testing.T) {
 	out, err := r.Run(context.Background(), map[string]any{
 		"input":    "id 234123412346 jane.doe@example.com (555) 123-4567",
 		"tenantId": "tenant-1",
-	}, nil)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

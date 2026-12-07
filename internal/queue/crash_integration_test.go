@@ -220,7 +220,7 @@ func assertPurged(t *testing.T, ctx context.Context, db *sql.DB, stream *jobStre
 			t.Fatalf("stream entry %s still has input", entry.ID)
 		}
 	}
-	if exists, err := stream.rdb.Exists(ctx, memKey(jobID)).Result(); err != nil || exists != 0 {
+	if exists, err := stream.rdb.Exists(ctx, runningKey(jobID)).Result(); err != nil || exists != 0 {
 		t.Fatalf("checkpoint %s exists=%d err=%v", jobID, exists, err)
 	}
 	if _, ok, err := receipts.Get(ctx, journal.DurableIDFor(jobID)); err != nil || !ok {

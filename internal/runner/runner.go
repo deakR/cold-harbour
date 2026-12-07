@@ -5,35 +5,9 @@ import (
 	"slices"
 )
 
-type CheckpointRecorder struct {
-	saved func() (step int, partial map[string]any, ok bool)
-	save  func(step int, partial map[string]any) error
-}
-
-func NewCheckpointRecorder(
-	saved func() (step int, partial map[string]any, ok bool),
-	save func(step int, partial map[string]any) error,
-) *CheckpointRecorder {
-	return &CheckpointRecorder{saved: saved, save: save}
-}
-
-func (c *CheckpointRecorder) Saved() (step int, partial map[string]any, ok bool) {
-	if c == nil || c.saved == nil {
-		return 0, nil, false
-	}
-	return c.saved()
-}
-
-func (c *CheckpointRecorder) Save(step int, partial map[string]any) error {
-	if c == nil || c.save == nil {
-		return nil
-	}
-	return c.save(step, partial)
-}
-
 type JobRunner interface {
 	JobType() string
-	Run(ctx context.Context, input map[string]any, cp *CheckpointRecorder) (map[string]any, error)
+	Run(ctx context.Context, input map[string]any) (map[string]any, error)
 }
 
 type Registry struct {

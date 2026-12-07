@@ -70,7 +70,7 @@ func (p *purger) dropCheckpoint(ctx context.Context, redisJobID string, crash Cr
 	if crash == CrashAfterKeyDestroy {
 		return ErrSimulatedCrash
 	}
-	return p.rdb.Del(ctx, memKey(redisJobID)).Err()
+	return nil
 }
 
 func (p *purger) signOutput(result *journal.JobResult) error {

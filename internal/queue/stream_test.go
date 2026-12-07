@@ -275,18 +275,6 @@ func TestRunGroupRecoversViaAutoClaim(t *testing.T) {
 		t.Fatalf("Load after crash err = %v, want ErrUnknownStoredJob", err)
 	}
 
-	rawPartial, err := stream.rdb.HGet(ctx, memKey("crash-1"), memFieldPartial).Result()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if json.Valid([]byte(rawPartial)) {
-		t.Fatalf("partial_result after crash is JSON: %s", rawPartial)
-	}
-	var asJSON redact.RedactResult
-	if err := json.Unmarshal([]byte(rawPartial), &asJSON); err == nil {
-		t.Fatalf("partial_result unmarshaled as plaintext: %+v", asJSON)
-	}
-
 	pending, err := stream.rdb.XPending(ctx, jobsStreamKey, workerGroup).Result()
 	if err != nil {
 		t.Fatal(err)
@@ -313,12 +301,12 @@ func TestRunGroupRecoversViaAutoClaim(t *testing.T) {
 		t.Fatalf("Result = %+v, want %+v", got.Result, wantMap)
 	}
 
-	exists, err := stream.rdb.Exists(ctx, memKey("crash-1")).Result()
+	exists, err := stream.rdb.Exists(ctx, runningKey("crash-1")).Result()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if exists != 0 {
-		t.Fatalf("mem hash after COMPLETED exists=%d, want 0", exists)
+		t.Fatalf("running mark after COMPLETED exists=%d, want 0", exists)
 	}
 
 	pending, err = stream.rdb.XPending(ctx, jobsStreamKey, workerGroup).Result()
@@ -638,12 +626,12 @@ func TestSuccessfulJobDeletesMemHash(t *testing.T) {
 	if got.ID != "job-purge" {
 		t.Fatalf("ID = %q", got.ID)
 	}
-	exists, err := stream.rdb.Exists(ctx, memKey("job-purge")).Result()
+	exists, err := stream.rdb.Exists(ctx, runningKey("job-purge")).Result()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if exists != 0 {
-		t.Fatalf("EXISTS mem = %d, want 0", exists)
+		t.Fatalf("running mark = %d, want 0", exists)
 	}
 	rec, ok, err := receipts.Get(ctx, journal.DurableIDFor("job-purge"))
 	if err != nil {
@@ -681,13 +669,6 @@ func TestCrashLeavesMemHash(t *testing.T) {
 	}, Hooks{CrashAfterStep1: func(id string) bool { return id == "crash-keep" }}))
 	if !errors.Is(err, ErrSimulatedCrash) {
 		t.Fatalf("err = %v, want ErrSimulatedCrash", err)
-	}
-	exists, err := stream.rdb.Exists(ctx, memKey("crash-keep")).Result()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if exists != 1 {
-		t.Fatalf("EXISTS mem after crash = %d, want 1", exists)
 	}
 	if _, ok, err := receipts.Get(ctx, journal.DurableIDFor("crash-keep")); err != nil {
 		t.Fatal(err)

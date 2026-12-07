@@ -24,9 +24,9 @@ type countingRunner struct {
 
 func (c *countingRunner) JobType() string { return "redact" }
 
-func (c *countingRunner) Run(ctx context.Context, input map[string]any, cp *runner.CheckpointRecorder) (map[string]any, error) {
+func (c *countingRunner) Run(ctx context.Context, input map[string]any) (map[string]any, error) {
 	c.calls++
-	return redact.Runner{}.Run(ctx, input, cp)
+	return redact.Runner{}.Run(ctx, input)
 }
 
 func assertKeyDestroyed(t *testing.T, keys seal.KeyStore, jobID string) {
@@ -107,21 +107,10 @@ func TestCrashAfterKeyDestroyFinishes(t *testing.T) {
 	if !errors.Is(err, ErrSimulatedCrash) {
 		t.Fatalf("err = %v, want ErrSimulatedCrash", err)
 	}
-	exists, err := stream.rdb.Exists(ctx, memKey(jobID)).Result()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if exists != 1 {
-		t.Fatalf("checkpoint hash after crash exists=%d, want 1", exists)
-	}
 
 	reclaimKeepsRunning(t, mr, t0, cfg.Idle, stream, testWorkerConfig("crash-key-2"), testDeps(store, keys, receipts, priv, func(journal.JobResult) {}, Hooks{}), func() bool {
 		n, err := stream.Len(ctx)
 		if err != nil || n != 0 {
-			return false
-		}
-		left, err := stream.rdb.Exists(ctx, memKey(jobID)).Result()
-		if err != nil || left != 0 {
 			return false
 		}
 		_, ok, err := receipts.Get(ctx, journal.DurableIDFor(jobID))
@@ -129,9 +118,6 @@ func TestCrashAfterKeyDestroyFinishes(t *testing.T) {
 	})
 	assertMainLen(t, stream, 0)
 	assertOneReceipt(t, receipts, jobID)
-	if left, err := stream.rdb.Exists(ctx, memKey(jobID)).Result(); err != nil || left != 0 {
-		t.Fatalf("checkpoint hash after reclaim exists=%d err=%v, want 0", left, err)
-	}
 }
 
 func TestCrashAfterRecordIsPurgedOnReclaim(t *testing.T) {

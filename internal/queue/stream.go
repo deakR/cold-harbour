@@ -103,23 +103,36 @@ func redisOptions(addr string) *redis.Options {
 	return opt
 }
 
+func UseRedis(rdb *redis.Client) *jobStream {
+	return &jobStream{rdb: rdb}
+}
+
 func OpenJobs(addr string) *jobStream {
-	return &jobStream{rdb: redis.NewClient(redisOptions(addr))}
+	return UseRedis(NewRedisClient(addr))
 }
 
 func NewRedisClient(addr string) *redis.Client {
 	return redis.NewClient(redisOptions(addr))
 }
 
+func runningKey(jobID string) string {
+	return "job:" + jobID + ":running"
+}
+
+func markRunning(ctx context.Context, rdb redis.Cmdable, jobID string) error {
+	return rdb.Set(ctx, runningKey(jobID), "1", 0).Err()
+}
+
+func clearRunning(ctx context.Context, rdb redis.Cmdable, jobID string) {
+	_ = rdb.Del(ctx, runningKey(jobID)).Err()
+}
+
 func JobRunning(ctx context.Context, rdb redis.Cmdable, jobID string) (bool, error) {
-	step, err := rdb.HGet(ctx, memKey(jobID), memFieldStep).Result()
-	if errors.Is(err, redis.Nil) {
-		return false, nil
-	}
+	n, err := rdb.Exists(ctx, runningKey(jobID)).Result()
 	if err != nil {
 		return false, err
 	}
-	return step != "", nil
+	return n > 0, nil
 }
 
 func (s *jobStream) Add(ctx context.Context, keys seal.KeyStore, job Job) error {

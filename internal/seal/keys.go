@@ -100,6 +100,10 @@ type pgKeyStore struct {
 	db *sql.DB
 }
 
+func KeyStoreDB(db *sql.DB) *pgKeyStore {
+	return &pgKeyStore{db: db}
+}
+
 // OpenPostgresKeyStore opens a KeyStore on the same DSN shape as the journal.
 func OpenPostgresKeyStore(dsn string) (*pgKeyStore, error) {
 	if dsn == "" {

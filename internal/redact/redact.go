@@ -23,24 +23,7 @@ type RedactCounts struct {
 	SSNRedacted    int `json:"ssnRedacted"`
 }
 
-var stepKinds = [][]detect.Kind{
-	{detect.KindEmail, detect.KindPhoneUS},
-	{detect.KindSSN},
-}
-
-func init() {
-	seen := map[detect.Kind]int{}
-	for _, kinds := range stepKinds {
-		for _, kind := range kinds {
-			seen[kind]++
-		}
-	}
-	for _, kind := range []detect.Kind{detect.KindEmail, detect.KindPhoneUS, detect.KindSSN} {
-		if seen[kind] != 1 {
-			panic("redact windows must cover " + string(kind) + " once")
-		}
-	}
-}
+var defaultKinds = []detect.Kind{detect.KindEmail, detect.KindPhoneUS, detect.KindSSN}
 
 func applySpans(text string, counts *RedactCounts, spans []detect.Span) string {
 	var b []byte
@@ -75,20 +58,9 @@ func token(kind detect.Kind) string {
 	}
 }
 
-func applyClassWindow(in RedactResult, windowIndex int) RedactResult {
-	text := in.RedactedText
-	counts := in.Counts
-	spans := detect.Scan(text, stepKinds[windowIndex])
-	return RedactResult{RedactedText: applySpans(text, &counts, spans), Counts: counts}
-}
-
 func RedactPII(input string) (RedactResult, error) {
-	text := input
 	var counts RedactCounts
-	for i := range stepKinds {
-		spans := detect.Scan(text, stepKinds[i])
-		text = applySpans(text, &counts, spans)
-	}
+	text := applySpans(input, &counts, detect.Scan(input, defaultKinds))
 	return RedactResult{RedactedText: text, Counts: counts}, nil
 }
 

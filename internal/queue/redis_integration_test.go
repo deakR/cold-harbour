@@ -107,7 +107,7 @@ func openRealRedis(t *testing.T) *jobStream {
 	}
 	t.Cleanup(func() {
 		cleanupCtx := context.Background()
-		for _, key := range []string{jobsStreamKey, dlqStreamKey, retryKey("job-bury-real"), memKey("job-bury-real")} {
+		for _, key := range []string{jobsStreamKey, dlqStreamKey, retryKey("job-bury-real")} {
 			_ = stream.rdb.Del(cleanupCtx, key).Err()
 		}
 		_ = stream.rdb.Close()

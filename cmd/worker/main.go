@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func main() {
@@ -28,30 +29,27 @@ func main() {
 		log.Fatalf("worker: %v", err)
 	}
 	dsn := os.Getenv("POSTGRES_DSN")
-	store, err := journal.OpenJournal(dsn)
-	if err != nil {
-		log.Fatalf("worker: open journal: %v", err)
+	if dsn == "" {
+		log.Fatal("worker: POSTGRES_DSN is required")
 	}
-	defer store.Close()
-	keys, err := seal.OpenPostgresKeyStore(dsn)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
-		log.Fatalf("worker: open key store: %v", err)
+		log.Fatalf("worker: postgres: %v", err)
 	}
-	defer keys.Close()
-	receipts, err := seal.OpenPostgresReceiptStore(dsn)
-	if err != nil {
-		log.Fatalf("worker: open receipt store: %v", err)
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("worker: postgres: %v", err)
 	}
-	defer receipts.Close()
+	db := stdlib.OpenDBFromPool(pool)
+	defer db.Close()
+	store := journal.JournalDB(db)
+	keys := seal.KeyStoreDB(db)
+	receipts := seal.ReceiptStoreDB(db)
 	priv, err := seal.LoadSigningKey()
 	if err != nil {
 		log.Fatalf("worker: load signing key: %v", err)
 	}
-	pool, err := pgxpool.New(context.Background(), dsn)
-	if err != nil {
-		log.Fatalf("worker: policy: %v", err)
-	}
-	defer pool.Close()
 	reg := runner.NewRegistry(redact.Runner{Load: func(ctx context.Context, tenant string) (policy.Doc, bool, error) {
 		id, err := uuid.Parse(tenant)
 		if err != nil {
@@ -59,7 +57,9 @@ func main() {
 		}
 		return policystore.Load(ctx, pool, id)
 	}}, mask.Runner{})
-	stream := queue.OpenJobs(queue.RedisAddr())
+	rdb := queue.NewRedisClient(queue.RedisAddr())
+	defer rdb.Close()
+	stream := queue.UseRedis(rdb)
 	if err := queue.PrepareGroup(context.Background(), stream); err != nil {
 		log.Fatalf("worker: prepare group: %v", err)
 	}

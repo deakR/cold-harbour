@@ -178,7 +178,6 @@ func RunGroup(ctx context.Context, stream *jobStream, cfg WorkerConfig, deps Dep
 		emit = func(journal.JobResult) {}
 	}
 	hooks := deps.Hooks
-	hash := &memHash{rdb: stream.rdb, keys: keys}
 	purge := &purger{rdb: stream.rdb, keys: keys, receipts: receipts, priv: priv}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -198,7 +197,7 @@ func RunGroup(ctx context.Context, stream *jobStream, cfg WorkerConfig, deps Dep
 			return err
 		}
 		for _, msg := range stolen {
-			if err := dispatch(ctx, stream, hash, purge, reg, msg, store, emit, hooks); err != nil {
+			if err := dispatch(ctx, stream, purge, reg, msg, store, emit, hooks); err != nil {
 				return err
 			}
 		}
@@ -219,7 +218,7 @@ func RunGroup(ctx context.Context, stream *jobStream, cfg WorkerConfig, deps Dep
 		}
 		for _, xs := range streams {
 			for _, msg := range xs.Messages {
-				if err := dispatch(ctx, stream, hash, purge, reg, msg, store, emit, hooks); err != nil {
+				if err := dispatch(ctx, stream, purge, reg, msg, store, emit, hooks); err != nil {
 					return err
 				}
 			}
@@ -232,7 +231,7 @@ func isReadTimeout(err error) bool {
 	return errors.As(err, &to) && to.Timeout()
 }
 
-func dispatch(ctx context.Context, stream *jobStream, hash *memHash, purge *purger, reg *runner.Registry, msg redis.XMessage, store journal.Journal, emit func(journal.JobResult), hooks Hooks) error {
+func dispatch(ctx context.Context, stream *jobStream, purge *purger, reg *runner.Registry, msg redis.XMessage, store journal.Journal, emit func(journal.JobResult), hooks Hooks) error {
 	id, err := ParseStreamID(msg.ID)
 	if err != nil {
 		return err
@@ -248,7 +247,7 @@ func dispatch(ctx context.Context, stream *jobStream, hash *memHash, purge *purg
 	if err != nil {
 		return err
 	}
-	return handle(ctx, stream, hash, purge, reg, c, store, emit, hooks)
+	return handle(ctx, stream, purge, reg, c, store, emit, hooks)
 }
 
 func deadLetterMissingTenant(ctx context.Context, stream *jobStream, purge *purger, id StreamID, fields map[string]string) error {
@@ -307,16 +306,12 @@ func finishJournaled(ctx context.Context, stream *jobStream, purge *purger, c cl
 	return true, nil
 }
 
-func handle(ctx context.Context, stream *jobStream, hash *memHash, purge *purger, reg *runner.Registry, c claimed, store journal.Journal, emit func(journal.JobResult), hooks Hooks) error {
+func handle(ctx context.Context, stream *jobStream, purge *purger, reg *runner.Registry, c claimed, store journal.Journal, emit func(journal.JobResult), hooks Hooks) error {
 	started := time.Now()
 	defer observeJob(started)
 	applyHooks(&c, hooks)
 	finished, err := finishJournaled(ctx, stream, purge, c, store)
 	if err != nil || finished {
-		return err
-	}
-	st, err := hash.load(ctx, c.job.ID)
-	if err != nil {
 		return err
 	}
 
@@ -328,7 +323,7 @@ func handle(ctx context.Context, stream *jobStream, hash *memHash, purge *purger
 	if !ok {
 		return (&deadLetters{rdb: stream.rdb}).bury(ctx, c, jobType, "unknown job_type", store, purge)
 	}
-	plain, err := openJobInput(ctx, hash.keys, c.job.ID, c.job.Input)
+	plain, err := openJobInput(ctx, purge.keys, c.job.ID, c.job.Input)
 	if err != nil {
 		if errors.Is(err, seal.ErrBadSealed) {
 			return (&deadLetters{rdb: stream.rdb}).bury(ctx, c, jr.JobType(), "input is not sealed", store, purge)
@@ -339,52 +334,21 @@ func handle(ctx context.Context, stream *jobStream, hash *memHash, purge *purger
 		return err
 	}
 	c.job.Input = plain
+	if err := markRunning(ctx, stream.rdb, c.job.ID); err != nil {
+		return err
+	}
+	defer clearRunning(context.WithoutCancel(ctx), stream.rdb, c.job.ID)
 
-	cp := runner.NewCheckpointRecorder(
-		func() (int, map[string]any, bool) {
-			if st == nil {
-				return 0, nil, false
-			}
-			return st.Step, st.Partial, true
-		},
-		func(step int, partial map[string]any) error {
-			next := memState{JobID: c.job.ID, Step: step, Partial: partial}
-			var err error
-			if step == 1 {
-				err = hash.saveStep1(ctx, next)
-			} else {
-				err = hash.save(ctx, next)
-			}
-			if err != nil {
-				return infraError{err: err}
-			}
-			st = &next
-			if step == 1 {
-				if err := events.Publish(ctx, stream.rdb, events.JobEvent{
-					TenantID: c.job.TenantID,
-					JobID:    c.job.ID,
-					Status:   string(journal.RUNNING),
-				}); err != nil {
-					return infraError{err: err}
-				}
-				if c.crash == CrashAfterStep1 {
-					return ErrSimulatedCrash
-				}
-			}
-			return nil
-		},
-	)
-
-	out, err := jr.Run(ctx, jobInput(c.job.Input, c.job.TenantID), cp)
+	out, err := jr.Run(ctx, jobInput(c.job.Input, c.job.TenantID))
 	if err != nil {
-		if errors.Is(err, ErrSimulatedCrash) {
-			return err
-		}
 		var infra infraError
 		if errors.As(err, &infra) {
 			return err
 		}
 		return (&deadLetters{rdb: stream.rdb}).bury(ctx, c, jr.JobType(), "runner failed", store, purge)
+	}
+	if c.crash == CrashAfterStep1 {
+		return ErrSimulatedCrash
 	}
 
 	if c.fail {

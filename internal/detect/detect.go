@@ -1,8 +1,6 @@
 package detect
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -40,9 +38,8 @@ type Span struct {
 type Mode string
 
 const (
-	ModeRedact   Mode = "redact"
-	ModePartial  Mode = "partial"
-	ModeTokenize Mode = "tokenize"
+	ModeRedact  Mode = "redact"
+	ModePartial Mode = "partial"
 )
 
 type detector struct {
@@ -146,8 +143,6 @@ func Apply(s string, spans []Span, mode Mode) (string, map[Kind]int) {
 		switch mode {
 		case ModePartial:
 			b.WriteString(partial(s[sp.Start:sp.End]))
-		case ModeTokenize:
-			b.WriteString(TokenFor(sp.Kind, s[sp.Start:sp.End]))
 		default:
 			b.WriteString("[" + strings.ToUpper(string(sp.Kind)) + "]")
 		}
@@ -156,12 +151,6 @@ func Apply(s string, spans []Span, mode Mode) (string, map[Kind]int) {
 	}
 	b.WriteString(s[prev:])
 	return b.String(), counts
-}
-
-// TokenFor generates a deterministic, keyed pseudonymization token
-func TokenFor(kind Kind, value string) string {
-	h := sha256.Sum256([]byte(string(kind) + ":" + value))
-	return fmt.Sprintf("tok_%s_%x", kind, h[:4])
 }
 
 func partial(s string) string {
