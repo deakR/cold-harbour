@@ -20,7 +20,7 @@ func TestFlushRestoresWindowWhenPostFails(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
-	active.Store(maskSettings{maxInline: 65536, kinds: maskKinds, mode: detect.ModeRedact, version: 1})
+	active.Store(maskSettings{maxInline: 65536, kinds: detect.LineKinds(), mode: detect.ModeRedact, version: 1})
 	e := &eventsLoop{
 		baseURL: srv.URL,
 		apiKey:  "k",

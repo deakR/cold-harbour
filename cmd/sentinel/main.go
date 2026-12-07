@@ -56,7 +56,7 @@ func main() {
 		log.Fatalf("sentinel: metrics: %v", err)
 	}
 	key := apiKey()
-	active.Store(maskSettings{maxInline: *maxInline, kinds: append([]detect.Kind(nil), maskKinds...), mode: detect.ModeRedact, failPolicy: "closed"})
+	active.Store(maskSettings{maxInline: *maxInline, kinds: detect.LineKinds(), mode: detect.ModeRedact, failPolicy: "closed"})
 	if *control != "" || *policyFile != "" {
 		doc, etag, err := loadInitial(*control, *stateDir, *policyFile, key)
 		if err != nil {

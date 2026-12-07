@@ -97,7 +97,7 @@ func applyFailPolicy(line, failPolicy string, kinds []detect.Kind, mode detect.M
 			mode = detect.ModeRedact
 		}
 		if len(kinds) == 0 {
-			kinds = maskKinds
+			kinds = detect.LineKinds()
 		}
 		out, counts := detect.Apply(line, detect.Scan(line, kinds), mode)
 		return maskResult{line: out, counts: counts}

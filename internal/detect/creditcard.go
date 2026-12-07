@@ -4,11 +4,6 @@ import (
 	"regexp"
 )
 
-const (
-	KindCreditCard Kind = "credit_card"
-	KindIP         Kind = "ip"
-)
-
 var (
 	// Matches standard 13-19 digit card patterns with optional spaces or dashes
 	cardRE = regexp.MustCompile(`\b(?:\d[ -]?){13,19}\b`)

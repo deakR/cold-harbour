@@ -2,15 +2,6 @@ package main
 
 import "coldharbour/internal/detect"
 
-var maskKinds = []detect.Kind{
-	detect.KindEmail,
-	detect.KindPhoneUS,
-	detect.KindPhoneIN,
-	detect.KindSSN,
-	detect.KindAadhaar,
-	detect.KindPAN,
-}
-
 type maskResult struct {
 	line    string
 	counts  map[detect.Kind]int
@@ -19,12 +10,12 @@ type maskResult struct {
 }
 
 func maskLine(line string, maxInline int, shadow bool) maskResult {
-	return maskWith(line, maxInline, shadow, maskKinds, detect.ModeRedact, nil, "closed")
+	return maskWith(line, maxInline, shadow, detect.LineKinds(), detect.ModeRedact, nil, "closed")
 }
 
 func maskWith(line string, maxInline int, shadow bool, kinds []detect.Kind, mode detect.Mode, h *handoff, failPolicy string) maskResult {
 	if len(kinds) == 0 {
-		kinds = maskKinds
+		kinds = detect.LineKinds()
 	}
 	if mode == "" {
 		mode = detect.ModeRedact

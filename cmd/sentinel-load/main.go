@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"coldharbour/internal/detect"
 )
 
 const (
@@ -104,4 +106,9 @@ func makeLine(i int) string {
 		b[n] = 'x'
 	}
 	return string(b)
+}
+
+func maskLine(line string) string {
+	out, _ := detect.Apply(line, detect.Scan(line, detect.LineKinds()), detect.ModeRedact)
+	return out
 }

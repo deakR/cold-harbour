@@ -9,11 +9,8 @@ import (
 	"time"
 
 	"coldharbour/internal/api"
-	"coldharbour/internal/mask"
 	"coldharbour/internal/migrate"
 	"coldharbour/internal/queue"
-	"coldharbour/internal/redact"
-	"coldharbour/internal/runner"
 	"coldharbour/internal/seal"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -55,8 +52,7 @@ func main() {
 		log.Fatalf("controlplane: keys: %v", err)
 	}
 	defer keys.Close()
-	reg := runner.NewRegistry(redact.Runner{}, mask.Runner{})
-	srv := api.New(db, rdb, keys, queue.OpenJobs(queue.RedisAddr()), reg.Types())
+	srv := api.New(db, rdb, keys, queue.OpenJobs(queue.RedisAddr()), []string{"redact", "mask"})
 	srv.SetWSOrigins(api.ParseWSOrigins(os.Getenv("WS_ORIGIN_PATTERNS")))
 	if err := srv.StartEvents(ctx); err != nil {
 		log.Fatalf("controlplane: events: %v", err)

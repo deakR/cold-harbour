@@ -11,13 +11,26 @@ import (
 type Kind string
 
 const (
-	KindEmail   Kind = "email"
-	KindPhoneUS Kind = "phone_us"
-	KindPhoneIN Kind = "phone_in"
-	KindSSN     Kind = "ssn"
-	KindAadhaar Kind = "aadhaar"
-	KindPAN     Kind = "pan"
+	KindEmail      Kind = "email"
+	KindPhoneUS    Kind = "phone_us"
+	KindPhoneIN    Kind = "phone_in"
+	KindSSN        Kind = "ssn"
+	KindAadhaar    Kind = "aadhaar"
+	KindPAN        Kind = "pan"
+	KindCreditCard Kind = "credit_card"
+	KindIP         Kind = "ip"
 )
+
+func LineKinds() []Kind {
+	return []Kind{
+		KindEmail,
+		KindPhoneUS,
+		KindPhoneIN,
+		KindSSN,
+		KindAadhaar,
+		KindPAN,
+	}
+}
 
 type Span struct {
 	Kind       Kind
