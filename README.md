@@ -259,7 +259,6 @@ For a `mask` job, `input` is a JSON string such as `{"document": {"name": "Jane"
 | `go run ./cmd/coldharbour admin ensure-sentinel-key ...` | Creates or reuses a Sentinel key file. Used by the demo profile. |
 | `go run ./cmd/verify ledger --tenant <id>` | Checks a tenant's audit chain. |
 | `go run ./cmd/verify output ...` / `receipt ...` | Checks a signed output or purge receipt offline. Run it with `-h` to see the flags. |
-| `go run ./cmd/verify proof --leaf <hex> --root <hex> ...` | Verifies Merkle tree inclusion proofs offline ($O(\log n)$ operations). |
 | `go run ./cmd/sentinel-load` | Detector benchmark and CI performance gate. |
 
 ## Configuration
