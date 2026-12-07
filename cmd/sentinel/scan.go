@@ -14,13 +14,13 @@ import (
 )
 
 type ScanReport struct {
-	Target       string             `json:"target"`
-	FilesScanned int                `json:"filesScanned"`
-	LinesScanned int                `json:"linesScanned"`
-	Findings     map[string]int     `json:"findings"`
-	TotalPII     int                `json:"totalPII"`
-	RiskScore    string             `json:"riskScore"`
-	FileDetails  []FileFinding      `json:"fileDetails,omitempty"`
+	Target       string         `json:"target"`
+	FilesScanned int            `json:"filesScanned"`
+	LinesScanned int            `json:"linesScanned"`
+	Findings     map[string]int `json:"findings"`
+	TotalPII     int            `json:"totalPII"`
+	RiskScore    string         `json:"riskScore"`
+	FileDetails  []FileFinding  `json:"fileDetails,omitempty"`
 }
 
 type FileFinding struct {
@@ -48,7 +48,7 @@ func runScan(args []string) {
 		target = posArgs[0]
 	}
 
-	info, err := os.Stat(target)
+	info, err := os.Stat(target) //#nosec G304 G703 -- operator scan path
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sentinel scan: %v\n", err)
 		os.Exit(2)
@@ -108,7 +108,7 @@ func runScan(args []string) {
 	}
 
 	if info.IsDir() {
-		_ = filepath.WalkDir(target, walkFn)
+		_ = filepath.WalkDir(target, walkFn) //#nosec G703 -- operator scan path
 	} else {
 		fileFindings, lines, err := scanFile(target, kinds)
 		if err == nil {
@@ -168,7 +168,7 @@ func runScan(args []string) {
 }
 
 func scanFile(path string, kinds []detect.Kind) (map[string]int, int, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //#nosec G304 G703 -- path stays under the operator scan target
 	if err != nil {
 		return nil, 0, err
 	}
