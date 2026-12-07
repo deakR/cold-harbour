@@ -58,6 +58,13 @@ async function api(
   })
 }
 
+function previewRedact(text: string): string {
+  return text
+    .replace(/[\w.]+(?:@|%40)[\w.]+\.[A-Za-z]+/g, '[EMAIL_REDACTED]')
+    .replace(/\(\d{3}\) \d{3}-\d{4}|\d{3}-\d{3}-\d{4}|\+1 \d{3} \d{3} \d{4}|\d{3} \d{3} \d{4}/g, '[PHONE_REDACTED]')
+    .replace(/\b\d{3}-\d{2}-\d{4}\b/g, '[SSN_REDACTED]')
+}
+
 export default function App() {
   const [view, setView] = useState<View>('jobs')
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
@@ -69,6 +76,10 @@ export default function App() {
   const [nodes, setNodes] = useState<SentinelNode[]>([])
   const [link, setLink] = useState('')
   const [notice, setNotice] = useState('')
+  const [previewInput, setPreviewInput] = useState(
+    'Contact jane.doe@example.com or (555) 123-4567. SSN 123-45-6789.',
+  )
+  const [previewOutput, setPreviewOutput] = useState('')
 
   useEffect(() => {
     void (async () => {
@@ -315,6 +326,45 @@ export default function App() {
             {notice}
           </div>
         )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            setPreviewOutput(previewRedact(previewInput))
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+        >
+          <label>
+            Try it
+            <textarea
+              value={previewInput}
+              onChange={(e) => setPreviewInput(e.target.value)}
+              rows={4}
+              placeholder="Paste a sentence"
+            />
+          </label>
+          <button type="submit" className="btn" style={{ width: '100%' }}>
+            Clean this text
+          </button>
+          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            This runs in your browser. It is not signed, not stored, and not checked by the worker.
+          </p>
+          {previewOutput && (
+            <pre
+              style={{
+                whiteSpace: 'pre-wrap',
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.8rem',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border)',
+                borderRadius: '0.375rem',
+                padding: '0.75rem',
+              }}
+            >
+              {previewOutput}
+            </pre>
+          )}
+        </form>
 
         <form onSubmit={(e) => void login(e)} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <label>

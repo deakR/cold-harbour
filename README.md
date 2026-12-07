@@ -108,7 +108,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` and sign in with an `admin` or `app` key. Vite proxies `/v1` and `/d` to `http://127.0.0.1:8081`. Use `ALLOW_INSECURE_SESSION_COOKIE` only on a local HTTP stack.
+Open `http://localhost:5173`. **Try it** cleans a sentence in the browser. That result is not signed and not stored. Sign in with an `admin` or `app` key to submit a real job. Vite proxies `/v1` and `/d` to `http://127.0.0.1:8081`. Use `ALLOW_INSECURE_SESSION_COOKIE` only on a local HTTP stack.
 
 ## Sentinel
 

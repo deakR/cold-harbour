@@ -503,7 +503,7 @@ tbody tr.selected {
 
 /* Login screen */
 .login-screen {
-  max-width: 480px;
+  max-width: 520px;
   margin: 4rem auto;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
